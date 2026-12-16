@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-hola-service
+  namespace: landetaedwin-dev
+  labels:
+    app: ms-hola
+spec:
+  type: ClusterIP
+  selector:
+    app: ms-hola
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      protocol: TCP

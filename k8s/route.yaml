@@ -1,0 +1,16 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: ms-hola
+  namespace: landetaedwin-dev
+  labels:
+    app: ms-hola
+spec:
+  to:
+    kind: Service
+    name: ms-hola-service
+  port:
+    targetPort: 8000
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
