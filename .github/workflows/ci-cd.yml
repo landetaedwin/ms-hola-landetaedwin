@@ -1,0 +1,76 @@
+name: CI/CD ms-hola
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# Evita que dos despliegues se pisen si haces varios push seguidos.
+concurrency:
+  group: ci-cd-main
+
+env:
+  IMAGE: landetaedwin/ms-hola
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  build:
+    name: Construir y publicar imagen
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Obtener codigo
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Login Docker Hub
+        env:
+          DOCKERHUB_PAT: ${{ secrets.DOCKERHUB_PAT }}
+        run: printf '%s' "$DOCKERHUB_PAT" | docker login --username landetaedwin --password-stdin
+
+      - name: Construir imagen
+        run: docker build --tag "$IMAGE:$IMAGE_TAG" .
+
+      - name: Publicar imagen
+        run: docker push "$IMAGE:$IMAGE_TAG"
+
+  deploy:
+    name: Desplegar en OpenShift
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Obtener codigo
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Instalar oc
+        uses: redhat-actions/openshift-tools-installer@v3
+        with:
+          oc: "4"
+
+      - name: Login OpenShift
+        env:
+          OPENSHIFT_SERVER: ${{ secrets.OPENSHIFT_SERVER }}
+          OPENSHIFT_TOKEN: ${{ secrets.OPENSHIFT_TOKEN }}
+          OPENSHIFT_NAMESPACE: ${{ secrets.OPENSHIFT_NAMESPACE }}
+        run: |
+          oc login --server="$OPENSHIFT_SERVER" --token="$OPENSHIFT_TOKEN"
+          oc project "$OPENSHIFT_NAMESPACE"
+
+      - name: Poner el SHA del commit como tag de la imagen
+        run: sed -i "s/__IMAGE_TAG__/$IMAGE_TAG/" k8s/deployment.yaml
+
+      - name: Aplicar manifiestos
+        run: oc apply -f k8s/
+
+      - name: Esperar el despliegue
+        run: oc rollout status deployment/ms-hola --timeout=180s
+
+      - name: Mostrar URL publica
+        run: oc get route ms-hola -o jsonpath='https://{.spec.host}/hola{"\n"}'
